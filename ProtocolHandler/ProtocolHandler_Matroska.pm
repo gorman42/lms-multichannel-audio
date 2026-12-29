@@ -18,6 +18,36 @@ my %META_CACHE;
 my @META_CACHE_ORDER;
 my %LAST_CHAPTER_EOF;
 
+sub _client_eof_key {
+	my ($client) = @_;
+	return '_global' unless defined $client;
+	if (blessed($client)) {
+		if ($client->can('master')) {
+			my $m = eval { $client->master() };
+			$client = $m if defined $m && blessed($m);
+		}
+		if ($client->can('id')) {
+			my $id = eval { $client->id() };
+			return $id if defined $id && length $id;
+		}
+	}
+	return "$client";
+}
+
+sub clear_client_eof {
+	my ($client) = @_;
+	if (!defined $client) {
+		%LAST_CHAPTER_EOF = ();
+		return;
+	}
+	delete $LAST_CHAPTER_EOF{ _client_eof_key($client) };
+	if (blessed($client) && $client->can('id')) {
+		my $raw_id = eval { $client->id() };
+		delete $LAST_CHAPTER_EOF{$raw_id} if defined $raw_id && length $raw_id;
+	}
+	delete $LAST_CHAPTER_EOF{'_global'};
+}
+
 sub _cached_meta {
 	my ($file) = @_;
 	return undef unless defined $file && -f $file;
@@ -95,6 +125,9 @@ sub new {
 		$track  = $args->{track} || ($song && blessed($song) && $song->can('currentTrack') ? $song->currentTrack() : undef);
 	} else {
 		($client, $url, $track) = @_;
+	}
+	if (!$client && $song && blessed($song) && $song->can('master')) {
+		$client = eval { $song->master() };
 	}
 
 	return undef unless defined $url;
@@ -180,24 +213,35 @@ sub new {
 		$out_buf = $meta->{codec_private};
 	}
 
-	# Prune stale chapter-EOF markers (> 60s old) so stopped sessions never accumulate entries
+	# Bound per-player chapter-EOF state (24h safeguard + 32-entry cap); SlimProto strm 'q'/'f'
+	# flushes clear active client entries immediately without imposing a buffer-drain timeout.
 	my $now = Time::HiRes::time();
 	for my $k (keys %LAST_CHAPTER_EOF) {
-		delete $LAST_CHAPTER_EOF{$k} if ($now - ($LAST_CHAPTER_EOF{$k}{ts} || 0)) > 60;
+		delete $LAST_CHAPTER_EOF{$k} if ($now - ($LAST_CHAPTER_EOF{$k}{ts} || 0)) > 86_400;
+	}
+	if (scalar(keys %LAST_CHAPTER_EOF) > 32) {
+		my ($oldest_k) = sort { ($LAST_CHAPTER_EOF{$a}{ts} || 0) <=> ($LAST_CHAPTER_EOF{$b}{ts} || 0) } keys %LAST_CHAPTER_EOF;
+		delete $LAST_CHAPTER_EOF{$oldest_k} if defined $oldest_k;
 	}
 
 	# Preserve every access unit on contiguous chapter boundaries; align on Major Sync (0xF8726FBA)
-	# or E-AC-3 syncword (0x0B77) whenever seeking ($time_offset > 0) or jumping non-contiguously.
-	my $prev_eof = delete $LAST_CHAPTER_EOF{$file};
+	# or E-AC-3 syncword (0x0B77) whenever seeking ($time_offset > 0), flushing, or jumping non-contiguously.
+	my $eof_key  = _client_eof_key($client);
+	my $prev_eof = delete $LAST_CHAPTER_EOF{$eof_key};
 	my $is_contiguous = ($time_offset == 0 && $start_ns > 0 && $prev_eof
-		&& abs(($prev_eof->{end_ns} || 0) - $start_ns) <= 2_000_000
-		&& ($now - ($prev_eof->{ts} || 0)) < 15) ? 1 : 0;
+		&& defined $prev_eof->{file} && $prev_eof->{file} eq $file
+		&& ($prev_eof->{target_track} || 1) == $target_track
+		&& defined $prev_eof->{end_ns}
+		&& abs($prev_eof->{end_ns} - $start_ns) <= 2_000_000) ? 1 : 0;
+	if ($is_contiguous) {
+		$start_ns = $prev_eof->{end_ns};
+	}
 	my $need_sync    = (($codec_id eq 'A_TRUEHD' || $codec_id eq 'A_EAC3') && $start_ns > 0 && !$is_contiguous) ? 1 : 0;
 	my $preroll_done = ($start_ns > 0 && !$is_contiguous && $timecode_scale > 0) ? 0 : 1;
 
 	$log->info(sprintf(
-		"Direct-streaming MKA %s (ct=%s track=%d offset=%d seek=%.3fs start_ns=%d end_ns=%s)",
-		$file, $ctype, $target_track, $start_offset, $time_offset, $start_ns, ($end_ns // 'EOF')
+		"Direct-streaming MKA %s (ct=%s track=%d offset=%d seek=%.3fs start_ns=%d end_ns=%s contiguous=%d sync=%d)",
+		$file, $ctype, $target_track, $start_offset, $time_offset, $start_ns, ($end_ns // 'EOF'), $is_contiguous, $need_sync
 	));
 
 	my $self = gensym();
@@ -206,6 +250,7 @@ sub new {
 		fh             => $fh,
 		url            => $url,
 		file           => $file,
+		eof_key        => $eof_key,
 		content_type   => $ctype,
 		codec_id       => $codec_id,
 		frame_dur_ns   => $frame_dur_ns,
@@ -238,9 +283,11 @@ sub _append_frames {
 		my $frame_ns = $block_ns + int($fi * $fdur);
 		if (defined $end_ns && ($frame_ns + $tol_ns) >= $end_ns) {
 			$st->{eof} = 1;
-			$LAST_CHAPTER_EOF{ $st->{file} } = {
-				end_ns => $end_ns,
-				ts     => Time::HiRes::time(),
+			$LAST_CHAPTER_EOF{ $st->{eof_key} } = {
+				file         => $st->{file},
+				target_track => $st->{target_track},
+				end_ns       => $end_ns,
+				ts           => Time::HiRes::time(),
 			};
 			last;
 		}

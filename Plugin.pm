@@ -46,6 +46,7 @@ my $orig_classForFormat;
 my $orig_getConvertCommand2;
 my $orig_canDirectStream;
 my $orig_stream_s;
+my $orig_sendFrame;
 my $orig_local_deleted;
 my $orig_isValidRemoteHandler;
 my $orig_pathFromFileURL;
@@ -312,6 +313,27 @@ sub _installHooks {
 	require Slim::Player::Squeezebox2;
 	require Slim::Player::TranscodingHelper;
 
+	# Clear per-player Matroska chapter-EOF contiguity state whenever LMS sends a SlimProto
+	# strm 'q' (quit/stop) or 'f' (flush) frame that resets Squeezelite's persistent spdif muxer.
+	if (!$orig_sendFrame) {
+		my $coderef = Slim::Player::Squeezebox->can('sendFrame');
+		if ($coderef) {
+			$orig_sendFrame = $coderef;
+			*Slim::Player::Squeezebox::sendFrame = sub {
+				my ($c, $type, $dataRef) = @_;
+				if (defined $type && $type eq 'strm') {
+					my $cmd = (ref $dataRef eq 'SCALAR' && defined $$dataRef)
+						? substr($$dataRef, 0, 1)
+						: (!ref $dataRef && defined $dataRef ? substr($dataRef, 0, 1) : '');
+					if ($cmd eq 'q' || $cmd eq 'f') {
+						Plugins::MultichannelAudio::ProtocolHandler::ProtocolHandler_Matroska::clear_client_eof($c);
+					}
+				}
+				return $orig_sendFrame->(@_);
+			};
+		}
+	}
+
 	# 2. Enforce sync-group capability intersection in TranscodingHelper::getConvertCommand2
 	#    Signature: ($songOrTrack, $type, $streamModes, $need, $want, $formatOverride, $rateOverride)
 	if (!$orig_getConvertCommand2) {
@@ -406,6 +428,10 @@ sub _installHooks {
 				my ($client, $params) = @_;
 
 				my $track = _activeTrackForClient($client, $params);
+				my $turl  = ($track && blessed($track) && $track->can('url')) ? ($track->url || '') : '';
+				if (length($turl) && $turl !~ m{^mka://}i) {
+					Plugins::MultichannelAudio::ProtocolHandler::ProtocolHandler_Matroska::clear_client_eof($client);
+				}
 				my $ctype = ($track && blessed($track) && $track->can('content_type')) ? lc($track->content_type || '') : '';
 
 				if (!$ctype || !$VIRTUAL_TYPES{$ctype} || ref $params ne 'HASH') {
@@ -432,7 +458,7 @@ sub _installHooks {
 				my %local_params = %$params;
 				$local_params{format} = 'flc';
 
-				my $orig_sendFrame = \&Slim::Player::Squeezebox::sendFrame;
+				my $prev_sendFrame = \&Slim::Player::Squeezebox::sendFrame;
 				local *Slim::Player::Squeezebox::sendFrame = sub {
 					my ($c, $type, $dataRef) = @_;
 					if (defined $type && $type eq 'strm' && ref $dataRef eq 'SCALAR' && length($$dataRef) >= 24 && substr($$dataRef, 0, 1) eq 's') {
@@ -444,7 +470,7 @@ sub _installHooks {
 						}
 						$dataRef = \$patched;
 					}
-					return $orig_sendFrame->($c, $type, $dataRef);
+					return $prev_sendFrame->($c, $type, $dataRef);
 				};
 
 				return $orig_stream_s->($client, \%local_params);
@@ -614,6 +640,7 @@ sub _removeHooks {
 	*Slim::Player::TranscodingHelper::getConvertCommand2 = $orig_getConvertCommand2   if $orig_getConvertCommand2;
 	*Slim::Player::Squeezebox2::canDirectStream          = $orig_canDirectStream      if $orig_canDirectStream;
 	*Slim::Player::Squeezebox2::stream_s                 = $orig_stream_s             if $orig_stream_s;
+	*Slim::Player::Squeezebox::sendFrame                 = $orig_sendFrame            if $orig_sendFrame;
 	*Slim::Utils::Scanner::Local::deleted                = $orig_local_deleted        if $orig_local_deleted;
 	*Slim::Player::ProtocolHandlers::isValidRemoteHandler = $orig_isValidRemoteHandler if $orig_isValidRemoteHandler;
 	*Slim::Utils::Misc::pathFromFileURL                  = $orig_pathFromFileURL      if $orig_pathFromFileURL;
@@ -644,6 +671,7 @@ sub _removeHooks {
 	$orig_getConvertCommand2   = undef;
 	$orig_canDirectStream      = undef;
 	$orig_stream_s             = undef;
+	$orig_sendFrame            = undef;
 	$orig_local_deleted        = undef;
 	$orig_isValidRemoteHandler = undef;
 	$orig_pathFromFileURL      = undef;
@@ -651,6 +679,8 @@ sub _removeHooks {
 	$orig_image_resize         = undef;
 	$orig_tagDump              = undef;
 	$orig_trackinfo_menu       = undef;
+	Plugins::MultichannelAudio::ProtocolHandler::ProtocolHandler_Matroska::clear_client_eof()
+		if Plugins::MultichannelAudio::ProtocolHandler::ProtocolHandler_Matroska->can('clear_client_eof');
 }
 
 sub playerCapabilities {
