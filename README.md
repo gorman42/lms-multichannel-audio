@@ -1,8 +1,13 @@
-# LMS Multichannel & Bitstream Audio Plugin (`v1.2.6`)
+# LMS Multichannel & Bitstream Audio Plugin (`v1.2.7`)
 
 `MultichannelAudio` is a Lyrion / Logitech Media Server (LMS 9.0+) plugin that unlocks discrete multichannel LPCM (up to 7.1) and raw IEC 61937 HDMI bitstream passthrough (Dolby Digital Plus Atmos, Dolby TrueHD Atmos, DTS-HD Master Audio / Auro-3D) for capable Squeezelite players, featuring pure-Perl Matroska (`.mka`) container parsing, binary cluster seeking, embedded `.mka` cover art rendering, and automatic stereo downmix fallback.
 
 ---
+
+## Features in v1.2.7
+
+- **Timeout-Free, Per-Player Gapless `.mka` Chapter Transitions (`ProtocolHandler/ProtocolHandler_Matroska.pm`, `Plugin.pm`):** Replaces the fixed 15-second chapter-EOF contiguity timeout with per-player (sync-master-aware) chapter-EOF tracking tied directly to SlimProto `strm` `'q'`/`'f'` flush notifications and track-type switches. Preserves bit-accurate gapless chapter playback across large Squeezelite `-b` stream buffers, low-bitrate VBR TrueHD passages, 768 kbps E-AC-3 Atmos streams, and arbitrarily long pauses, while re-aligning cleanly on TrueHD Major Sync (`0xF8726FBA`) or E-AC-3 syncwords (`0x0B77`) after manual skips, stops, or mid-chapter seeks.
+- **Exact Chapter-Boundary Frame Snapping & Handoff Logging (`ProtocolHandler/ProtocolHandler_Matroska.pm`):** Snaps contiguous chapter start timestamps to the preceding chapter's exact `end_ns` to prevent sub-millisecond boundary rounding gaps or overlaps, and logs `contiguous` and `sync` flags on every `Direct-streaming MKA` stream open.
 
 ## Features in v1.2.6
 
@@ -45,7 +50,7 @@
 ```
 MultichannelAudio/
 ├── Plugin.pm                          # Main plugin initialization, sync-group intersection & ImageResizer hooks
-├── install.xml                        # LMS plugin manifest (v1.2.6)
+├── install.xml                        # LMS plugin manifest (v1.2.7)
 ├── custom-convert.conf                # Transcoding, bitstream passthrough & resampling rules
 ├── custom-types.conf                  # MIME type mappings for MKA, E-AC-3, TrueHD, DTS-HD
 ├── Format/
@@ -71,7 +76,7 @@ Full end-to-end verification completed across both multichannel HDMI endpoints a
 ## Installation
 
 ### Manual Installation
-1. Download `MultichannelAudio-1.2.6.zip` from the [Releases](https://github.com/gorman42/lms-multichannel-audio/releases/tag/v1.2.6) page.
+1. Download `MultichannelAudio-1.2.7.zip` from the [Releases](https://github.com/gorman42/lms-multichannel-audio/releases/tag/v1.2.7) page.
 2. Unzip into your LMS Plugins directory:
    `/var/lib/squeezeboxserver/Plugins/MultichannelAudio`
 3. Restart Lyrion / Logitech Media Server:
