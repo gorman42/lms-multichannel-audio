@@ -20,6 +20,7 @@ my %LAST_CHAPTER_EOF;
 
 sub _client_eof_key {
 	my ($client) = @_;
+	local $@;
 	return '_global' unless defined $client;
 	if (blessed($client)) {
 		if ($client->can('master')) {
@@ -42,6 +43,7 @@ sub clear_client_eof {
 	}
 	delete $LAST_CHAPTER_EOF{ _client_eof_key($client) };
 	if (blessed($client) && $client->can('id')) {
+		local $@;
 		my $raw_id = eval { $client->id() };
 		delete $LAST_CHAPTER_EOF{$raw_id} if defined $raw_id && length $raw_id;
 	}
@@ -57,6 +59,7 @@ sub _cached_meta {
 	my $key = join("\x00", $file, $fsize, $fmtime);
 	return $META_CACHE{$key} if exists $META_CACHE{$key};
 
+	local $@;
 	my $meta = eval { Plugins::MultichannelAudio::Format::Matroska->parse($file, { file_size => $fsize }) };
 	if ($meta) {
 		if (@META_CACHE_ORDER >= 16) {
@@ -95,6 +98,7 @@ sub getSeekData {
 
 sub getFormatForURL {
 	my ($class, $url) = @_;
+	local $@;
 	if (defined $url && eval { Slim::Schema->dbh }) {
 		my $track = eval { Slim::Schema->objectForUrl({ url => $url }) };
 		if ($track && blessed($track) && $track->can('content_type')) {
@@ -117,6 +121,7 @@ sub bitrate     { ${*{$_[0]}}{bitrate} }
 
 sub new {
 	my $class = shift;
+	local $@;
 	my ($client, $url, $track, $song);
 
 	if (@_ == 1 && ref $_[0] eq 'HASH') {
@@ -349,9 +354,9 @@ sub sysread {
 			last;
 		}
 
-		if ($id == 0x1F43B675) { # Cluster container: descend directly into child elements
+		if ($id == Plugins::MultichannelAudio::Format::Matroska::ID_CLUSTER) {
 			next;
-		} elsif ($id == 0xE7) { # Cluster Timestamp (Timecode)
+		} elsif ($id == Plugins::MultichannelAudio::Format::Matroska::ID_CLUSTER_TIMECODE) {
 			if ($unk || $sz > 8) {
 				$st->{eof} = 1;
 				last;
@@ -363,7 +368,7 @@ sub sysread {
 				$st->{eof} = 1;
 				last;
 			}
-		} elsif ($id == 0xA3) { # SimpleBlock
+		} elsif ($id == Plugins::MultichannelAudio::Format::Matroska::ID_SIMPLE_BLOCK) {
 			if ($unk) {
 				$st->{eof} = 1;
 				last;
@@ -411,7 +416,7 @@ sub sysread {
 			if (defined $tnum && $tnum == $st->{target_track} && $frames && @$frames) {
 				_append_frames($st, $rel_tc, $frames);
 			}
-		} elsif ($id == 0xA0) { # BlockGroup
+		} elsif ($id == Plugins::MultichannelAudio::Format::Matroska::ID_BLOCK_GROUP) {
 			if ($unk) {
 				$st->{eof} = 1;
 				last;
@@ -423,7 +428,7 @@ sub sysread {
 					my $gid = Plugins::MultichannelAudio::Format::Matroska::_buf_read_id(\$bg, \$p, $e) // last;
 					my ($gsz, $gunk) = Plugins::MultichannelAudio::Format::Matroska::_buf_read_size(\$bg, \$p, $e);
 					last unless defined $gsz && !$gunk && ($p + $gsz) <= $e;
-					if ($gid == 0xA1) { # Block
+					if ($gid == Plugins::MultichannelAudio::Format::Matroska::ID_BLOCK) {
 						my $blk = substr($bg, $p, $gsz);
 						my ($tnum, $rel_tc, $frames) = Plugins::MultichannelAudio::Format::Matroska::unpack_block(\$blk);
 						if (defined $tnum && $tnum == $st->{target_track} && $frames && @$frames) {

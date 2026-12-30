@@ -5,7 +5,7 @@
     <importmodule>Plugins::MultichannelAudio::Plugin</importmodule>
     <version>1.2.8</version>
     <description>PLUGIN_MULTICHANNEL_AUDIO_DESC</description>
-    <creator>MultichannelAudio</creator>
+    <creator>gorman42</creator>
     <defaultState>enabled</defaultState>
     <optionsURL>plugins/MultichannelAudio/settings/basic.html</optionsURL>
     <targetApplication>

@@ -27,7 +27,7 @@ sub handler {
 
 	my @capable_players = grep {
 		Plugins::MultichannelAudio::Plugin::isMultichannelCapable($_)
-	} sort { lc($a->name) cmp lc($b->name) } Slim::Player::Client::clients();
+	} sort { lc($a->name || '') cmp lc($b->name || '') } Slim::Player::Client::clients();
 
 	if ($params->{saveSettings}) {
 		for my $p (@capable_players) {
@@ -59,7 +59,7 @@ sub handler {
 
 		push @player_rows, {
 			id              => $id,
-			name            => $p->name,
+			name            => $p->name || $id,
 			player_enabled  => $enabled,
 			allow_bitstream => $allow_bs,
 			max_channels    => $max_ch,

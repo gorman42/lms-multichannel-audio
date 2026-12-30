@@ -763,7 +763,7 @@ sub _decode_data_value {
 			my $bom = substr($val, 0, 2);
 			$enc = 'UTF-16LE' if $bom eq "\xFF\xFE";
 		}
-		my $s = eval { Encode::decode($enc, $val) };
+		my $s = do { local $@; eval { Encode::decode($enc, $val) } };
 		return undef unless defined $s;
 		$s =~ s/\x00+$//;
 		$s =~ s/^\x{FEFF}//;

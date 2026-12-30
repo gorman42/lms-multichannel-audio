@@ -40,7 +40,9 @@ sub _ensureNativeLoaded {
 	my ($native) = @_;
 	return undef unless $native;
 	if (!$Slim::Formats::loadedTagClasses{$native}) {
-		eval "use $native";
+		(my $mod = "$native.pm") =~ s{::}{/}g;
+		local $@;
+		eval { require $mod };
 		return undef if $@;
 		$Slim::Formats::loadedTagClasses{$native} = 1;
 	}
@@ -103,6 +105,7 @@ sub _extractMkaCoverArt {
 	return undef unless defined $path && -f $path;
 	my $fsize = -s _;
 
+	local $@;
 	my $meta = eval { Plugins::MultichannelAudio::Format::Matroska->parse($path, { with_cover => 1, cover_only => 1, file_size => $fsize }) };
 	if ($meta) {
 		return $meta->{cover_art} if defined $meta->{cover_art} && length($meta->{cover_art}) > 0;
@@ -131,6 +134,7 @@ sub _extractMp4CoverArt {
 	return undef unless defined $path && -f $path;
 	my $fsize = -s _;
 
+	local $@;
 	my $art = eval { Plugins::MultichannelAudio::Format::MP4->extract_cover($path, { file_size => $fsize }) };
 	return (defined $art && length($art) > 0) ? $art : undef;
 }
@@ -150,7 +154,7 @@ sub getCoverArt {
 			}
 			my $native = _ensureNativeLoaded(_nativeClassForPath($path) || _fallbackNativeClass());
 			if ($native && $native->can('getCoverArt')) {
-				my $art = eval { $native->getCoverArt($url) };
+				my $art = do { local $@; eval { $native->getCoverArt($url) } };
 				return $art if defined $art && length($art) > 0;
 			}
 			return _extractMp4CoverArt($path);
@@ -246,10 +250,13 @@ sub getTag {
 			$mka_url =~ s{^file://}{mka://}i;
 			my $chap_base_url = $use_mka_proto ? $mka_url : $file_url;
 
-			eval {
-				Slim::Schema->search('Track', { url => { like => "$file_url#%" } })->delete_all;
-				Slim::Schema->search('Track', { url => { like => "$mka_url#%" } })->delete_all;
-			};
+			{
+				local $@;
+				eval {
+					Slim::Schema->search('Track', { url => { like => "$file_url#%" } })->delete_all;
+					Slim::Schema->search('Track', { url => { like => "$mka_url#%" } })->delete_all;
+				};
+			}
 
 			my $created = 0;
 			for my $idx (0 .. $#$chapters) {
@@ -331,10 +338,13 @@ sub getTag {
 			my $mka_url = $file_url;
 			$mka_url =~ s{^file://}{mka://}i;
 
-			eval {
-				Slim::Schema->search('Track', { url => { like => "$file_url#%" } })->delete_all;
-				Slim::Schema->search('Track', { url => { like => "$mka_url#%" } })->delete_all;
-			};
+			{
+				local $@;
+				eval {
+					Slim::Schema->search('Track', { url => { like => "$file_url#%" } })->delete_all;
+					Slim::Schema->search('Track', { url => { like => "$mka_url#%" } })->delete_all;
+				};
+			}
 
 			my $end_sec = ($probe->{secs} || 0) + 0;
 			my $vurl    = "${mka_url}#0-${end_sec}";
@@ -382,7 +392,7 @@ sub getTag {
 	if (!($mp4_info && $mp4_info->{skip_native})) {
 		my $native = _ensureNativeLoaded(_nativeClassForPath($path));
 		if ($native) {
-			$tags = scalar eval { $native->getTag($url, $anchor) };
+			$tags = do { local $@; scalar eval { $native->getTag($url, $anchor) } };
 		}
 	}
 
@@ -481,6 +491,7 @@ sub _classifyStream {
 
 sub _probeFile {
 	my ($path) = @_;
+	local $@;
 	return undef unless defined $path;
 
 	my @st = stat($path);

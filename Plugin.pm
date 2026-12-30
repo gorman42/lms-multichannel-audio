@@ -93,6 +93,7 @@ sub originalFormatClass {
 
 sub _isScanning {
 	return 1 if defined(&main::SCANNER) && main::SCANNER();
+	local $@;
 	if (Slim::Music::Import->can('stillScanning')) {
 		return 1 if eval { Slim::Music::Import->stillScanning() };
 	}
@@ -102,6 +103,7 @@ sub _isScanning {
 sub _extractTrack {
 	my ($obj) = @_;
 	return undef unless defined $obj && blessed($obj);
+	local $@;
 	if ($obj->can('currentTrack')) {
 		my $t = eval { $obj->currentTrack() };
 		return $t if $t;
@@ -118,6 +120,7 @@ sub _extractTrack {
 
 sub _activeTrackForClient {
 	my ($client, $params) = @_;
+	local $@;
 	if (ref $params eq 'HASH') {
 		if ($params->{song}) {
 			my $t = _extractTrack($params->{song});
@@ -148,6 +151,7 @@ sub _activeTrackForClient {
 
 sub _installHooks {
 	no warnings 'redefine';
+	local $@;
 
 	# Register virtual/custom types in Slim::Formats so loadTagFormatForType() succeeds during playback
 	Slim::Formats->init();
@@ -286,7 +290,7 @@ sub _installHooks {
 			*Slim::Utils::Scanner::Local::deleted = sub {
 				my ($url) = @_;
 				if (defined $url && !ref $url && $url =~ /\.mka$/i) {
-					my $dbh = eval { Slim::Schema->dbh };
+					my $dbh = do { local $@; eval { Slim::Schema->dbh } };
 					if ($dbh) {
 						my $mka_url = $url;
 						$mka_url =~ s{^file://}{mka://}i;
@@ -354,6 +358,7 @@ sub _installHooks {
 				my $client;
 				if (blessed($songOrTrack)) {
 					if ($songOrTrack->isa('Slim::Player::Song')) {
+						local $@;
 						$track  = eval { $songOrTrack->currentTrack() };
 						$client = eval { $songOrTrack->master() };
 					} elsif ($songOrTrack->isa('Slim::Player::Client')) {
@@ -408,6 +413,7 @@ sub _installHooks {
 
 				my $track = _extractTrack($song);
 				if (!$track && defined $url && !ref $url) {
+					local $@;
 					$track = eval { Slim::Schema->objectForUrl({ url => $url }) };
 				}
 				my $ctype = ($track && blessed($track) && $track->can('content_type')) ? lc($track->content_type || '') : '';
@@ -508,11 +514,13 @@ sub _installHooks {
 				# Fast path: let native Audio::Scan handle all non-MKA files that it parses cleanly
 				if (!$is_mka && !$skip_native && -f $clean_path) {
 					require Audio::Scan;
-					my $s = do {
+					my ($s, $scan_err) = do {
+						local $@;
 						local $ENV{AUDIO_SCAN_NO_ARTWORK} = 1;
-						eval { Audio::Scan->scan_tags($clean_path) };
+						my $res = eval { Audio::Scan->scan_tags($clean_path) };
+						($res, $@);
 					};
-					if (!$@ && ref $s eq 'HASH' && ref $s->{tags} eq 'HASH' && keys %{ $s->{tags} }) {
+					if (!$scan_err && ref $s eq 'HASH' && ref $s->{tags} eq 'HASH' && keys %{ $s->{tags} }) {
 						return $orig_tagDump->(@_);
 					}
 				}
@@ -525,8 +533,9 @@ sub _installHooks {
 					my $is_mp4 = (!$is_mka && $clean_path =~ /\.(?:m4a|mp4)$/i) ? 1 : 0;
 
 					if ($is_mp4) {
-						my $mp4_meta = eval {
-							Plugins::MultichannelAudio::Format::MP4->parse($clean_path, { with_cover => 0, file_size => $fsize });
+						my $mp4_meta = do {
+							local $@;
+							eval { Plugins::MultichannelAudio::Format::MP4->parse($clean_path, { with_cover => 0, file_size => $fsize }) };
 						};
 						if (ref $mp4_meta eq 'HASH' && ref $mp4_meta->{raw_tags} eq 'HASH') {
 							for my $rk (sort keys %{ $mp4_meta->{raw_tags} }) {
@@ -542,7 +551,7 @@ sub _installHooks {
 					}
 
 					if (!keys %tags) {
-						my $probe = eval { Plugins::MultichannelAudio::Format::Wrapper::_probeFile($clean_path) };
+						my $probe = do { local $@; eval { Plugins::MultichannelAudio::Format::Wrapper::_probeFile($clean_path) } };
 						if (ref $probe eq 'HASH') {
 							%tags = %{ $probe->{tags} || {} };
 
@@ -711,6 +720,7 @@ sub isMultichannelCapable {
 sub _readClientCap {
 	my ($client, $cap) = @_;
 	return undef unless $client;
+	local $@;
 
 	if (blessed($client) && $client->can('capabilities')) {
 		my $caps = eval { $client->capabilities() };

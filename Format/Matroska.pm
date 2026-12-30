@@ -34,7 +34,6 @@ use constant {
 
 	ID_CHAPTERS            => 0x1043A770,
 	ID_EDITION_ENTRY       => 0x45B9,
-	ID_EDITION_DEFAULT     => 0x45BD,
 	ID_CHAPTER_ATOM        => 0xB6,
 	ID_CHAPTER_UID         => 0x73C4,
 	ID_CHAPTER_TIME_START  => 0x91,
@@ -73,7 +72,6 @@ use constant {
 	ID_SIMPLE_BLOCK        => 0xA3,
 	ID_BLOCK_GROUP         => 0xA0,
 	ID_BLOCK               => 0xA1,
-	ID_BLOCK_DURATION      => 0x9B,
 
 	ID_CRC32               => 0xBF,
 	ID_VOID                => 0xEC,

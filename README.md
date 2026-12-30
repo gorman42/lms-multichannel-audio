@@ -57,13 +57,17 @@
 ```
 MultichannelAudio/
 ├── Plugin.pm                          # Main plugin initialization, sync-group intersection & ImageResizer hooks
+├── Settings.pm                        # Web UI global & per-player capability settings controller
 ├── install.xml                        # LMS plugin manifest (v1.2.8)
+├── strings.txt                        # Localized UI strings & setting descriptions
 ├── custom-convert.conf                # Transcoding, bitstream passthrough & resampling rules
 ├── custom-types.conf                  # MIME type mappings for MKA, E-AC-3, TrueHD, DTS-HD
 ├── Format/
 │   ├── MP4.pm                         # Pure-Perl MP4/M4A stream inspector, ilst tag & covr artwork parser
 │   ├── Matroska.pm                    # Pure-Perl Matroska EBML parser, E-AC-3 JOC parser & binary cluster searcher
 │   └── Wrapper.pm                     # Multichannel wrapper format parser & MKA/MP4 cover art extractor
+├── HTML/EN/plugins/MultichannelAudio/
+│   └── settings/basic.html            # LMS Web UI settings template
 └── ProtocolHandler/
     └── ProtocolHandler_Matroska.pm    # Pure-Perl mka:// stream handler & gapless chapter engine
 ```
