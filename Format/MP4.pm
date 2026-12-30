@@ -250,8 +250,11 @@ sub parse {
 
 # Convenience helper to extract raw embedded 'covr' image bytes via the cover_only fast path
 sub extract_cover {
-	my ($class, $path) = @_;
-	my $meta = $class->parse($path, { with_cover => 1, cover_only => 1 });
+	my ($class, $path, $opts) = @_;
+	my %parse_opts = (ref $opts eq 'HASH') ? %$opts : ();
+	$parse_opts{with_cover} = 1;
+	$parse_opts{cover_only} = 1;
+	my $meta = $class->parse($path, \%parse_opts);
 	return ($meta && defined $meta->{cover_art} && length($meta->{cover_art}) > 0)
 		? $meta->{cover_art}
 		: undef;

@@ -50,12 +50,14 @@ sub clear_client_eof {
 
 sub _cached_meta {
 	my ($file) = @_;
-	return undef unless defined $file && -f $file;
-	my @st  = stat($file);
-	my $key = join("\x00", $file, $st[7] || 0, $st[9] || 0);
+	return undef unless defined $file;
+	my @st = stat($file);
+	return undef unless @st && -f _;
+	my ($fsize, $fmtime) = ($st[7] || 0, $st[9] || 0);
+	my $key = join("\x00", $file, $fsize, $fmtime);
 	return $META_CACHE{$key} if exists $META_CACHE{$key};
 
-	my $meta = eval { Plugins::MultichannelAudio::Format::Matroska->parse($file) };
+	my $meta = eval { Plugins::MultichannelAudio::Format::Matroska->parse($file, { file_size => $fsize }) };
 	if ($meta) {
 		if (@META_CACHE_ORDER >= 16) {
 			my $evict = shift @META_CACHE_ORDER;

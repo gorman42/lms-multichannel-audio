@@ -10,6 +10,8 @@ use Slim::Formats;
 use Slim::Utils::Log;
 use Slim::Utils::Prefs;
 
+use Plugins::MultichannelAudio::Format::Matroska;
+use Plugins::MultichannelAudio::Format::MP4;
 use Plugins::MultichannelAudio::Format::Wrapper;
 
 my $log = Slim::Utils::Log->addLogCategory({
@@ -518,13 +520,13 @@ sub _installHooks {
 				# Fallback: pure-Perl MP4 ilst raw_tags for .m4a/.mp4 (matches native Audio::Scan View Tags
 				# without ffprobe container noise/duplicates), or Wrapper::_probeFile for .mka/others.
 				if (-f $clean_path) {
+					my $fsize  = -s _;
 					my %tags;
 					my $is_mp4 = (!$is_mka && $clean_path =~ /\.(?:m4a|mp4)$/i) ? 1 : 0;
 
 					if ($is_mp4) {
 						my $mp4_meta = eval {
-							require Plugins::MultichannelAudio::Format::MP4;
-							Plugins::MultichannelAudio::Format::MP4->parse($clean_path, { with_cover => 0 });
+							Plugins::MultichannelAudio::Format::MP4->parse($clean_path, { with_cover => 0, file_size => $fsize });
 						};
 						if (ref $mp4_meta eq 'HASH' && ref $mp4_meta->{raw_tags} eq 'HASH') {
 							for my $rk (sort keys %{ $mp4_meta->{raw_tags} }) {

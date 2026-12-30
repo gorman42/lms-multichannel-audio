@@ -101,8 +101,9 @@ sub canSeek {
 sub _extractMkaCoverArt {
 	my ($path) = @_;
 	return undef unless defined $path && -f $path;
+	my $fsize = -s _;
 
-	my $meta = eval { Plugins::MultichannelAudio::Format::Matroska->parse($path, { with_cover => 1, cover_only => 1 }) };
+	my $meta = eval { Plugins::MultichannelAudio::Format::Matroska->parse($path, { with_cover => 1, cover_only => 1, file_size => $fsize }) };
 	if ($meta) {
 		return $meta->{cover_art} if defined $meta->{cover_art} && length($meta->{cover_art}) > 0;
 		return undef unless $meta->{has_video_cover};
@@ -128,8 +129,9 @@ sub _extractMkaCoverArt {
 sub _extractMp4CoverArt {
 	my ($path) = @_;
 	return undef unless defined $path && -f $path;
+	my $fsize = -s _;
 
-	my $art = eval { Plugins::MultichannelAudio::Format::MP4->extract_cover($path) };
+	my $art = eval { Plugins::MultichannelAudio::Format::MP4->extract_cover($path, { file_size => $fsize }) };
 	return (defined $art && length($art) > 0) ? $art : undef;
 }
 
