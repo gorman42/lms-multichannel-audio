@@ -1,8 +1,16 @@
-# LMS Multichannel & Bitstream Audio Plugin (`v1.2.8`)
+# LMS Multichannel & Bitstream Audio Plugin (`v1.2.9`)
 
 `MultichannelAudio` is a Lyrion / Logitech Media Server (LMS 9.0+) plugin that unlocks discrete multichannel LPCM (up to 7.1) and raw IEC 61937 HDMI bitstream passthrough (Dolby Digital Plus Atmos, Dolby TrueHD Atmos, DTS-HD Master Audio / Auro-3D) for capable Squeezelite players, featuring pure-Perl Matroska (`.mka`) container parsing, binary cluster seeking, embedded `.mka` cover art rendering, and automatic stereo downmix fallback.
 
 ---
+
+## Features in v1.2.9
+
+- **Pre-Distribution Polish, 32-Bit Safety & Log/Settings Refinements (`Plugin.pm`, `Settings.pm`, `Format/Matroska.pm`, `Format/MP4.pm`, `Format/Wrapper.pm`, `ProtocolHandler/ProtocolHandler_Matroska.pm`, `basic.html`, `install.xml`, `README.md`):**
+  - Replaces 64-bit integer shifts in `@EBML_SIGNED_BIAS` with IEEE-754 floating-point powers (`2.0**N - 1`) for 32-bit Perl compatibility on 5–8 byte EBML-laced frame deltas, removes unreferenced EBML ID constants, and uses named `Format::Matroska::ID_*` constants in `ProtocolHandler_Matroska::sysread()`.
+  - Replaces string `eval` native class loading with `require`, localizes `$@` across internal `eval` probes, and sorts tag keys before `uc()` case-folding for deterministic scan precedence.
+  - Resolves `ffprobe`/`ffmpeg` upfront with single-warning caching when missing, adds binary pipe mode (`binmode`) on `ffprobe` JSON reads, and moves routine per-track/per-chapter classification and stream-open logs from `INFO` to `DEBUG`.
+  - Guards per-player settings saves by hardware capability so hidden controls cannot overwrite saved preferences, adds setting hover tooltips and undefined-name guards in the Web UI, aligns `<creator>` to `gorman42`, and documents host/player requirements.
 
 ## Features in v1.2.8
 
@@ -58,7 +66,7 @@
 MultichannelAudio/
 ├── Plugin.pm                          # Main plugin initialization, sync-group intersection & ImageResizer hooks
 ├── Settings.pm                        # Web UI global & per-player capability settings controller
-├── install.xml                        # LMS plugin manifest (v1.2.8)
+├── install.xml                        # LMS plugin manifest (v1.2.9)
 ├── strings.txt                        # Localized UI strings & setting descriptions
 ├── custom-convert.conf                # Transcoding, bitstream passthrough & resampling rules
 ├── custom-types.conf                  # MIME type mappings for MKA, E-AC-3, TrueHD, DTS-HD
@@ -101,7 +109,7 @@ https://raw.githubusercontent.com/gorman42/lms-multichannel-audio/main/repo.xml
 ```
 
 ### Manual Installation
-1. Download `MultichannelAudio-1.2.8.zip` from the [Releases](https://github.com/gorman42/lms-multichannel-audio/releases/tag/v1.2.8) page.
+1. Download `MultichannelAudio-1.2.9.zip` from the [Releases](https://github.com/gorman42/lms-multichannel-audio/releases/tag/v1.2.9) page.
 2. Unzip into your LMS `Plugins` directory (e.g. `/var/lib/squeezeboxserver/Plugins/MultichannelAudio` on Debian/Ubuntu, or `<LMS_Data_Dir>/Plugins/MultichannelAudio` on Docker, macOS, and Windows).
 3. Restart Lyrion / Logitech Media Server:
    `sudo systemctl restart lyrionmusicserver` (or `sudo systemctl restart squeezeboxserver`)
