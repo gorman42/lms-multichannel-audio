@@ -35,6 +35,32 @@ my %CANDIDATE_EXT_TO_NATIVE = (
 
 # Single-entry stat-keyed scan cache ("path|size|mtime") to avoid duplicate probes for the same file
 my ($cached_probe_key, $cached_probe);
+my %WARNED_MISSING_BIN;
+
+sub _resolveExternalBin {
+	my ($spec, $label) = @_;
+	return undef unless defined $spec && length $spec;
+
+	my $bin = Slim::Utils::Misc::findbin($spec);
+	if (!defined $bin || !length $bin) {
+		if (-f $spec && (-x _ || $^O eq 'MSWin32')) {
+			$bin = $spec;
+		} elsif ($^O eq 'MSWin32' && $spec !~ /\.exe$/i && -f "$spec.exe") {
+			$bin = "$spec.exe";
+		}
+	}
+
+	if (!defined $bin || !length $bin) {
+		%WARNED_MISSING_BIN = () if scalar(keys %WARNED_MISSING_BIN) >= 16;
+		if (!$WARNED_MISSING_BIN{"$label|$spec"}++) {
+			$log->warn("$label binary not found ('$spec'); external probing/extraction skipped until installed or configured");
+		}
+		return undef;
+	}
+
+	delete $WARNED_MISSING_BIN{"$label|$spec"};
+	return $bin;
+}
 
 sub _ensureNativeLoaded {
 	my ($native) = @_;
@@ -117,7 +143,7 @@ sub _extractMkaCoverArt {
 	my $ffmpeg  = $ffprobe;
 	$ffmpeg =~ s/ffprobe(\.exe)?$/ffmpeg$1/i;
 	$ffmpeg = 'ffmpeg' if $ffmpeg eq $ffprobe;
-	my $bin = Slim::Utils::Misc::findbin($ffmpeg) || $ffmpeg;
+	my $bin = _resolveExternalBin($ffmpeg, 'ffmpeg') or return undef;
 
 	open my $pipe, '-|', $bin, '-v', 'quiet', '-i', $path, '-map', '0:v:0', '-frames:v', '1', '-c:v', 'copy', '-f', 'image2pipe', '-'
 		or return undef;
@@ -309,7 +335,7 @@ sub getTag {
 				$album_title =~ s/\.[^.]+$// if defined $album_title;
 			}
 
-			$log->info("Expanded multi-chapter MKA $path -> $created virtual tracks (type=$eff_type ch=$channels codec=$probe->{codec})");
+			$log->debug("Expanded multi-chapter MKA $path -> $created virtual tracks (type=$eff_type ch=$channels codec=$probe->{codec})") if $log->is_debug;
 
 			my $base_tags = {
 				CONTENT_TYPE => 'cur',
@@ -364,7 +390,7 @@ sub getTag {
 				commit     => 0,
 			});
 
-			$log->info("Classified MKA $path -> virtual mka:// track (type=$eff_type ch=$channels codec=$probe->{codec} profile=$probe->{profile})");
+			$log->debug("Classified MKA $path -> virtual mka:// track (type=$eff_type ch=$channels codec=$probe->{codec} profile=$probe->{profile})") if $log->is_debug;
 
 			my $base_tags = {
 				CONTENT_TYPE => 'cur',
@@ -374,7 +400,7 @@ sub getTag {
 			return wantarray ? ($base_tags, 'cur') : $base_tags;
 		}
 
-		$log->info("Classified MKA $path -> type=$eff_type ch=$channels codec=$probe->{codec} profile=$probe->{profile}");
+		$log->debug("Classified MKA $path -> type=$eff_type ch=$channels codec=$probe->{codec} profile=$probe->{profile}") if $log->is_debug;
 		return wantarray ? ($tags, $eff_type) : $tags;
 	}
 
@@ -406,7 +432,7 @@ sub getTag {
 
 	_appendTitleBadge($tags, $vtype, $probe->{badge});
 
-	$log->info("Classified $path -> type=$vtype ch=$channels codec=$probe->{codec} profile=$probe->{profile}");
+	$log->debug("Classified $path -> type=$vtype ch=$channels codec=$probe->{codec} profile=$probe->{profile}") if $log->is_debug;
 
 	return wantarray ? ($tags, $vtype) : $tags;
 }
@@ -514,7 +540,8 @@ sub _probeFile {
 
 			my %merged_tags;
 			if (ref $meta->{tags} eq 'HASH') {
-				while (my ($k, $v) = each %{ $meta->{tags} }) {
+				for my $k (sort keys %{ $meta->{tags} }) {
+					my $v = $meta->{tags}{$k};
 					$merged_tags{ uc($k) } = $v if _hasTagValue($v);
 				}
 			}
@@ -555,13 +582,14 @@ sub _probeFile {
 	}
 
 	my $ffprobe = $prefs->get('ffprobe_path') || 'ffprobe';
-	my $bin = Slim::Utils::Misc::findbin($ffprobe) || $ffprobe;
+	my $bin = _resolveExternalBin($ffprobe, 'ffprobe') or return undef;
 
 	open my $pipe, '-|', $bin, '-v', 'quiet', '-print_format', 'json', '-show_streams', '-show_format', '-show_chapters', $path
 		or do {
 			$log->warn("Failed to execute ffprobe ($bin) on $path: $!");
 			return undef;
 		};
+	binmode $pipe;
 	local $/;
 	my $json_text = <$pipe>;
 	close $pipe;
@@ -597,12 +625,14 @@ sub _probeFile {
 
 	my %merged_tags;
 	if (ref $data->{format}{tags} eq 'HASH') {
-		while (my ($k, $v) = each %{ $data->{format}{tags} }) {
+		for my $k (sort keys %{ $data->{format}{tags} }) {
+			my $v = $data->{format}{tags}{$k};
 			$merged_tags{ uc($k) } = $v if defined $v && length $v;
 		}
 	}
 	if (ref $audio_stream->{tags} eq 'HASH') {
-		while (my ($k, $v) = each %{ $audio_stream->{tags} }) {
+		for my $k (sort keys %{ $audio_stream->{tags} }) {
+			my $v = $audio_stream->{tags}{$k};
 			$merged_tags{ uc($k) } //= $v if defined $v && length $v;
 		}
 	}
@@ -615,7 +645,8 @@ sub _probeFile {
 		my $mp4_meta = eval { Plugins::MultichannelAudio::Format::MP4->parse($path, { with_cover => 0, file_size => $fsize }) };
 		if (ref $mp4_meta eq 'HASH') {
 			if (ref $mp4_meta->{tags} eq 'HASH') {
-				while (my ($k, $v) = each %{ $mp4_meta->{tags} }) {
+				for my $k (sort keys %{ $mp4_meta->{tags} }) {
+					my $v = $mp4_meta->{tags}{$k};
 					$merged_tags{ uc($k) } = $v if _hasTagValue($v);
 				}
 			}
@@ -801,7 +832,8 @@ sub _buildTagsFromProbe {
 	if (ref $chap_tags eq 'HASH') {
 		# Container-level TITLE in multi-chapter MKA is the album title, not the track title
 		delete $pt{TITLE};
-		while (my ($k, $v) = each %$chap_tags) {
+		for my $k (sort keys %$chap_tags) {
+			my $v = $chap_tags->{$k};
 			$pt{ uc($k) } = $v if _hasTagValue($v);
 		}
 	}

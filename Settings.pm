@@ -31,11 +31,16 @@ sub handler {
 
 	if ($params->{saveSettings}) {
 		for my $p (@capable_players) {
-			my $id = $p->id;
+			my $id     = $p->id;
 			my $cprefs = $prefs->client($p);
-			$cprefs->set('player_enabled',  $params->{"player_enabled_$id"}  ? 1 : 0);
-			$cprefs->set('allow_bitstream', $params->{"allow_bitstream_$id"} ? 1 : 0);
-			$cprefs->set('max_channels',    int($params->{"max_channels_$id"} || 0));
+			my $caps   = Plugins::MultichannelAudio::Plugin::playerCapabilities($p);
+			$cprefs->set('player_enabled', $params->{"player_enabled_$id"} ? 1 : 0);
+			if ($caps->{ec3} || $caps->{thd} || $caps->{dtshd}) {
+				$cprefs->set('allow_bitstream', $params->{"allow_bitstream_$id"} ? 1 : 0);
+			}
+			if ($caps->{mch} > 0) {
+				$cprefs->set('max_channels', int($params->{"max_channels_$id"} || 0));
+			}
 		}
 	}
 

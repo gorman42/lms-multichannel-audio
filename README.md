@@ -84,20 +84,27 @@ Full end-to-end verification completed across both multichannel HDMI endpoints a
 
 ---
 
+## Requirements
+
+- **Lyrion Music Server (LMS) 9.0+**
+- **`ffmpeg` & `ffprobe`** installed on the LMS host (used for stereo FLAC downmixing/resampling, `.m4a`/`.mp4` stream transmuxing, and non-MKA multichannel stream probing; if `ffprobe` is installed outside `PATH`, configure its path under **Settings > Advanced > Multichannel & Bitstream Audio**).
+- **Players:** Discrete multichannel LPCM (`mch`) and HDMI bitstream passthrough (`ec3`, `thd`, `dtshd`) require a multichannel/bitstream-capable Squeezelite build connected to an HDMI AVR/processor or multichannel DAC. Standard stereo Squeezebox and Squeezelite players work automatically and receive 2-channel FLAC downmixes.
+
+---
+
 ## Installation
 
-### Manual Installation
-1. Download `MultichannelAudio-1.2.8.zip` from the [Releases](https://github.com/gorman42/lms-multichannel-audio/releases/tag/v1.2.8) page.
-2. Unzip into your LMS Plugins directory:
-   `/var/lib/squeezeboxserver/Plugins/MultichannelAudio`
-3. Restart Lyrion / Logitech Media Server:
-   `sudo systemctl restart lyrionmusicserver` (or `sudo systemctl restart squeezeboxserver`)
-
-### Repository Installation
-Add the following repository URL in LMS under **Settings > Plugins > Additional Repositories**:
+### Repository Installation (Recommended)
+Add the following repository URL in LMS under **Settings > Manage Plugins > Additional Repositories**:
 ```
 https://raw.githubusercontent.com/gorman42/lms-multichannel-audio/main/repo.xml
 ```
+
+### Manual Installation
+1. Download `MultichannelAudio-1.2.8.zip` from the [Releases](https://github.com/gorman42/lms-multichannel-audio/releases/tag/v1.2.8) page.
+2. Unzip into your LMS `Plugins` directory (e.g. `/var/lib/squeezeboxserver/Plugins/MultichannelAudio` on Debian/Ubuntu, or `<LMS_Data_Dir>/Plugins/MultichannelAudio` on Docker, macOS, and Windows).
+3. Restart Lyrion / Logitech Media Server:
+   `sudo systemctl restart lyrionmusicserver` (or `sudo systemctl restart squeezeboxserver`)
 
 ---
 
@@ -108,7 +115,7 @@ https://raw.githubusercontent.com/gorman42/lms-multichannel-audio/main/repo.xml
 | `.mka` (single & chaptered) | Dolby TrueHD Atmos | Raw Passthrough (`mka://`, `# I`) | 2ch FLAC Downmix (`# I` / `# FT`) |
 | `.mka` (single & chaptered) | Dolby Digital Plus Atmos (E-AC-3 JOC) | Raw Passthrough (`mka://`, `# I`) | 2ch FLAC Downmix (`# I` / `# FT`) |
 | `.mka` (single & chaptered) | DTS-HD Master Audio | Raw Passthrough (`mka://`, `# I`) | 2ch FLAC Downmix (`# I` / `# FT`) |
-| `.m4a` / `.mp4` | E-AC-3 / DTS-HD MA/Dolby TrueHD Atmos | Transmux (`# FT`) | 2ch FLAC Downmix + Resample (`# FT`) |
+| `.m4a` / `.mp4` | E-AC-3 / DTS-HD MA / Dolby TrueHD Atmos | Transmux (`# FT`) | 2ch FLAC Downmix + Resample (`# FT`) |
 | `.flac` | Multichannel LPCM (5.1 / 7.1) | Native LPCM | 2ch FLAC Downmix + Resample |
 
 ---

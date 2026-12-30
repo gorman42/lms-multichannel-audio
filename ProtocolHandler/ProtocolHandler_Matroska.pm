@@ -246,10 +246,12 @@ sub new {
 	my $need_sync    = (($codec_id eq 'A_TRUEHD' || $codec_id eq 'A_EAC3') && $start_ns > 0 && !$is_contiguous) ? 1 : 0;
 	my $preroll_done = ($start_ns > 0 && !$is_contiguous && $timecode_scale > 0) ? 0 : 1;
 
-	$log->info(sprintf(
-		"Direct-streaming MKA %s (ct=%s track=%d offset=%d seek=%.3fs start_ns=%d end_ns=%s contiguous=%d sync=%d)",
-		$file, $ctype, $target_track, $start_offset, $time_offset, $start_ns, ($end_ns // 'EOF'), $is_contiguous, $need_sync
-	));
+	if ($log->is_debug) {
+		$log->debug(sprintf(
+			"Direct-streaming MKA %s (ct=%s track=%d offset=%d seek=%.3fs start_ns=%d end_ns=%s contiguous=%d sync=%d)",
+			$file, $ctype, $target_track, $start_offset, $time_offset, $start_ns, ($end_ns // 'EOF'), $is_contiguous, $need_sync
+		));
+	}
 
 	my $self = gensym();
 	bless $self, $class;

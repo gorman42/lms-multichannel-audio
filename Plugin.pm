@@ -384,8 +384,10 @@ sub _installHooks {
 					return $orig_getConvertCommand2->(@args);
 				}
 
-				my $cname = ($client && blessed($client) && $client->can('name')) ? $client->name : 'unknown';
-				$log->info("Downgrading $ctype (${channels}ch) to 2ch stereo FLAC fallback for $cname");
+				if ($log->is_debug) {
+					my $cname = ($client && blessed($client) && $client->can('name')) ? ($client->name || 'unknown') : 'unknown';
+					$log->debug("Downgrading $ctype (${channels}ch) to 2ch stereo FLAC fallback for $cname");
+				}
 
 				$args[5] ||= 'flc';
 
