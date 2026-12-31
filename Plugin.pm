@@ -372,7 +372,7 @@ sub _installHooks {
 				}
 
 				my $channels = ($track && blessed($track) && $track->can('channels')) ? int($track->channels || 6) : 6;
-				my $capable  = $client ? _syncGroupSupports($client, $ctype, $channels) : 0;
+				my ($mode, $out_ch) = _resolvePlaybackMode($client, $ctype, $channels);
 
 				my @args = @_;
 				if ($track && blessed($track) && $track->can('url') && ($track->url || '') !~ m{^mka://}i) {
@@ -380,10 +380,28 @@ sub _installHooks {
 						$args[2] = [ grep { $_ ne 'I' } @$streamModes ];
 					}
 				}
-				if ($capable) {
-					# Force native bitstream or multichannel FLAC rule instead of stereo 'flc' fallback
-					$args[5] ||= ($ctype eq 'mchflc') ? 'flc' : $ctype;
+				if ($mode eq 'bitstream') {
+					$args[5] ||= $ctype;
 					return $orig_getConvertCommand2->(@args);
+				}
+
+				if ($mode eq 'lpcm') {
+					$args[5] ||= 'flc';
+					if ($ctype eq 'mchflc') {
+						return $orig_getConvertCommand2->(@args);
+					}
+					if ($log->is_debug) {
+						my $cname = ($client && blessed($client) && $client->can('name')) ? ($client->name || 'unknown') : 'unknown';
+						$log->debug("Transcoding $ctype (${channels}ch) to ${out_ch}ch LPCM FLAC fallback for $cname");
+					}
+					my $is_list = wantarray;
+					my @res = $is_list ? $orig_getConvertCommand2->(@args) : (scalar $orig_getConvertCommand2->(@args));
+					if (ref $res[0] eq 'HASH' && defined $res[0]->{command}) {
+						my %copy = %{ $res[0] };
+						$copy{command} =~ s/-ac\s+2\s+-c:a\s+flac(?:\s+-compression_level\s+\d+)?/-ac $out_ch -c:a flac -compression_level 0/;
+						$res[0] = \%copy;
+					}
+					return $is_list ? @res : $res[0];
 				}
 
 				if ($log->is_debug) {
@@ -397,7 +415,9 @@ sub _installHooks {
 					my $is_list = wantarray;
 					my @res = $is_list ? $orig_getConvertCommand2->(@args) : (scalar $orig_getConvertCommand2->(@args));
 					if (ref $res[0] eq 'HASH' && defined $res[0]->{command}) {
-						$res[0]->{command} =~ s/-c:a\s+flac/-ac 2 -c:a flac/;
+						my %copy = %{ $res[0] };
+						$copy{command} =~ s/-c:a\s+flac/-ac 2 -c:a flac/;
+						$res[0] = \%copy;
 					}
 					return $is_list ? @res : $res[0];
 				}
@@ -451,19 +471,17 @@ sub _installHooks {
 				}
 
 				my $channels = ($track && blessed($track) && $track->can('channels')) ? int($track->channels || 6) : 6;
-				my $capable  = _syncGroupSupports($client, $ctype, $channels);
+				my ($mode, $out_ch) = _resolvePlaybackMode($client, $ctype, $channels);
 
 				my ($fmt_byte, $ch_byte, $force_unity_rg) = ('f', '2', 0);
-				if ($capable) {
-					if (exists $BITSTREAM_FORMAT_BYTE{$ctype}) {
-						$fmt_byte       = $BITSTREAM_FORMAT_BYTE{$ctype};
-						$ch_byte        = '?';
-						$force_unity_rg = 1;
-					} elsif ($ctype eq 'mchflc') {
-						my $clamped = $channels > 8 ? 8 : ($channels < 3 ? 6 : $channels);
-						$fmt_byte = 'f';
-						$ch_byte  = chr(ord('0') + $clamped);
-					}
+				if ($mode eq 'bitstream' && exists $BITSTREAM_FORMAT_BYTE{$ctype}) {
+					$fmt_byte       = $BITSTREAM_FORMAT_BYTE{$ctype};
+					$ch_byte        = '?';
+					$force_unity_rg = 1;
+				} elsif ($mode eq 'lpcm') {
+					my $clamped = $out_ch > 8 ? 8 : ($out_ch < 3 ? 6 : $out_ch);
+					$fmt_byte = 'f';
+					$ch_byte  = chr(ord('0') + $clamped);
 				}
 
 				# Pass 'flc' into Squeezebox::stream_s so it builds a clean 24-byte header without mp3 fallback warnings
@@ -766,51 +784,93 @@ sub _readClientCap {
 	return undef;
 }
 
-sub _playerSupports {
-	my ($client, $ctype, $channels) = @_;
-	return 0 unless $client;
+sub _playerSupportsBitstream {
+	my ($client, $ctype) = @_;
+	return 0 unless $client && defined $ctype && exists $BITSTREAM_FORMAT_BYTE{$ctype};
 
 	my $caps = playerCapabilities($client);
-	return 0 unless ($caps->{mch} > 0 || $caps->{ec3} || $caps->{thd} || $caps->{dtshd});
+	return 0 unless $caps->{$ctype};
 
 	my $cprefs  = $prefs->client($client);
 	my $enabled = $cprefs->get('player_enabled');
 	$enabled = 1 unless defined $enabled;
 	return 0 unless $enabled;
 
-	if ($ctype eq 'mchflc') {
-		my $max_ch = $caps->{mch} || 0;
-		my $override = int($cprefs->get('max_channels') || 0);
-		if ($override > 0 && $override < $max_ch) {
-			$max_ch = $override;
-		}
-		return ($max_ch >= $channels && $channels >= 3) ? 1 : 0;
-	}
+	my $allow_bs = $cprefs->get('allow_bitstream');
+	$allow_bs = 1 unless defined $allow_bs;
+	return 0 unless $allow_bs;
 
-	if ($ctype eq 'ec3' || $ctype eq 'thd' || $ctype eq 'dtshd') {
-		my $allow_bs = $cprefs->get('allow_bitstream');
-		$allow_bs = 1 unless defined $allow_bs;
-		return 0 unless $allow_bs;
-		return $caps->{$ctype} ? 1 : 0;
-	}
-
-	return 0;
+	my $allow_fmt = $cprefs->get("allow_bitstream_$ctype");
+	$allow_fmt = 1 unless defined $allow_fmt;
+	return $allow_fmt ? 1 : 0;
 }
 
-sub _syncGroupSupports {
-	my ($client, $ctype, $channels) = @_;
+sub _playerMaxLpcmChannels {
+	my ($client) = @_;
 	return 0 unless $client;
+
+	my $caps   = playerCapabilities($client);
+	my $max_ch = int($caps->{mch} || 0);
+	return 0 unless $max_ch >= 3;
+
+	my $cprefs  = $prefs->client($client);
+	my $enabled = $cprefs->get('player_enabled');
+	$enabled = 1 unless defined $enabled;
+	return 0 unless $enabled;
+
+	my $override = int($cprefs->get('max_channels') || 0);
+	if ($override > 0 && $override < $max_ch) {
+		$max_ch = $override;
+	}
+	return ($max_ch >= 3) ? $max_ch : 0;
+}
+
+sub _resolvePlaybackMode {
+	my ($client, $ctype, $channels) = @_;
+	return ('stereo', 2) unless $client && defined $ctype;
+
+	$channels = int($channels || 6);
 
 	my @members = ($client);
 	if (blessed($client) && $client->can('isSynced') && $client->isSynced(1) && $client->can('syncedWith')) {
 		push @members, $client->syncedWith();
 	}
 
-	for my $member (@members) {
-		return 0 unless _playerSupports($member, $ctype, $channels);
+	if (exists $BITSTREAM_FORMAT_BYTE{$ctype}) {
+		my $bs_ok = 1;
+		for my $member (@members) {
+			if (!_playerSupportsBitstream($member, $ctype)) {
+				$bs_ok = 0;
+				last;
+			}
+		}
+		return ('bitstream', 0) if $bs_ok;
 	}
 
-	return 1;
+	my $group_max_ch;
+	for my $member (@members) {
+		my $m_max = _playerMaxLpcmChannels($member);
+		if ($m_max < 3) {
+			$group_max_ch = 0;
+			last;
+		}
+		$group_max_ch = $m_max if !defined $group_max_ch || $m_max < $group_max_ch;
+	}
+
+	if ($group_max_ch && $group_max_ch >= 3 && $channels >= 3) {
+		if ($ctype eq 'mchflc') {
+			if ($group_max_ch >= $channels) {
+				my $clamped = $channels > 8 ? 8 : $channels;
+				return ('lpcm', $clamped);
+			}
+		} elsif (exists $BITSTREAM_FORMAT_BYTE{$ctype}) {
+			my $target_ch = ($channels < $group_max_ch) ? $channels : $group_max_ch;
+			$target_ch = 8 if $target_ch > 8;
+			return ('lpcm', $target_ch);
+		}
+	}
+
+	return ('stereo', 2);
 }
 
 1;

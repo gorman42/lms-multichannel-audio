@@ -513,6 +513,9 @@ sub _classifyStream {
 	if ($codec eq 'truehd' && $profile =~ /atmos/) {
 		return ('thd', '[Atmos]');
 	}
+	if ($codec eq 'truehd' && $channels > 2) {
+		return ('thd', '[TrueHD]');
+	}
 	if ($codec eq 'eac3' && $profile =~ /atmos/) {
 		return ('ec3', '[Atmos]');
 	}

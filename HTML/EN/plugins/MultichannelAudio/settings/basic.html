@@ -24,9 +24,29 @@
 				[% IF p.has_bitstream %]
 				<div style="margin-top: 4px;">
 					<label title="[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_DESC" | string | html %]">
-						<input type="checkbox" name="allow_bitstream_[% p.id | html %]" value="1" [% IF p.allow_bitstream %]checked="checked"[% END %] />
+						<input type="checkbox" name="allow_bitstream_[% p.id | html %]" value="1" [% IF p.allow_bitstream %]checked="checked"[% END %] onchange="var el = document.getElementById('bitstream_formats_[% loop.index %]'); if (el) { el.style.display = this.checked ? '' : 'none'; }" />
 						[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM" | string %]
 					</label>
+					<div id="bitstream_formats_[% loop.index %]" style="margin: 4px 0 2px 22px;[% IF !p.allow_bitstream %] display: none;[% END %]">
+						[% IF p.has_thd %]
+						<label style="margin-right: 14px;" title="[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_THD_DESC" | string | html %]">
+							<input type="checkbox" name="allow_bitstream_thd_[% p.id | html %]" value="1" [% IF p.allow_bitstream_thd %]checked="checked"[% END %] />
+							[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_THD" | string %]
+						</label>
+						[% END %]
+						[% IF p.has_ec3 %]
+						<label style="margin-right: 14px;" title="[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_EC3_DESC" | string | html %]">
+							<input type="checkbox" name="allow_bitstream_ec3_[% p.id | html %]" value="1" [% IF p.allow_bitstream_ec3 %]checked="checked"[% END %] />
+							[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_EC3" | string %]
+						</label>
+						[% END %]
+						[% IF p.has_dtshd %]
+						<label title="[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_DTSHD_DESC" | string | html %]">
+							<input type="checkbox" name="allow_bitstream_dtshd_[% p.id | html %]" value="1" [% IF p.allow_bitstream_dtshd %]checked="checked"[% END %] />
+							[% "PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_DTSHD" | string %]
+						</label>
+						[% END %]
+					</div>
 				</div>
 				[% END %]
 				[% IF p.has_mch %]

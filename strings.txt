@@ -17,7 +17,7 @@ PLUGIN_MULTICHANNEL_AUDIO_APPEND_TAGS
 	EN	Append Format Tags to Track Titles
 
 PLUGIN_MULTICHANNEL_AUDIO_APPEND_TAGS_DESC
-	EN	When enabled, appends [Atmos], [Auro-3D], [5.1], or [7.1] to multichannel track titles in the LMS database during library scans. Disabled by default so LMS displays clean titles alongside native format/channel info. Requires a full library rescan to take effect.
+	EN	When enabled, appends [Atmos], [TrueHD], [E-AC-3], [DTS-HD MA], [Auro-3D], [5.1], or [7.1] to multichannel track titles in the LMS database during library scans. Disabled by default so LMS displays clean titles alongside native format/channel info. Requires a full library rescan to take effect.
 
 PLUGIN_MULTICHANNEL_AUDIO_PLAYER_SECTION
 	EN	Multichannel-Capable Players
@@ -50,10 +50,28 @@ PLUGIN_MULTICHANNEL_AUDIO_PLAYER_8CH
 	EN	7.1 (8 Channels)
 
 PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM
-	EN	Allow HDMI Bitstream Passthrough (Atmos / DTS-HD MA)
+	EN	Allow HDMI Passthrough
 
 PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_DESC
-	EN	Allow raw E-AC-3 Atmos, TrueHD Atmos, and DTS-HD MA / Auro-3D passthrough when advertised by the player. Disable to fall back to 2-channel FLAC.
+	EN	Allow raw IEC 61937 HDMI bitstream passthrough for the selected formats below when advertised by the player. Unchecked or unsupported formats fall back to discrete multichannel FLAC (up to Maximum LPCM Output Channels) or 2-channel stereo FLAC.
+
+PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_THD
+	EN	TrueHD
+
+PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_THD_DESC
+	EN	Allow raw Dolby TrueHD (including Dolby Atmos) HDMI bitstream passthrough.
+
+PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_EC3
+	EN	EAC3
+
+PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_EC3_DESC
+	EN	Allow raw Dolby Digital Plus / E-AC-3 (including Dolby Atmos) HDMI bitstream passthrough.
+
+PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_DTSHD
+	EN	DTS-HD
+
+PLUGIN_MULTICHANNEL_AUDIO_PLAYER_BITSTREAM_DTSHD_DESC
+	EN	Allow raw DTS-HD Master Audio (including Auro-3D) HDMI bitstream passthrough.
 
 PLUGIN_MULTICHANNEL_AUDIO_PLAYER_CAPS
 	EN	Detected Player Capabilities
