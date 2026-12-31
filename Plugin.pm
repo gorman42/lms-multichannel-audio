@@ -300,7 +300,9 @@ sub _installHooks {
 						$sth->execute("$url#%", "$mka_url#%");
 						my @vurls;
 						while (my ($vurl) = $sth->fetchrow_array) {
-							push @vurls, $vurl;
+							if (Plugins::MultichannelAudio::Format::Wrapper::isVirtualChildOfBaseUrl($vurl, $url)) {
+								push @vurls, $vurl;
+							}
 						}
 						$sth->finish;
 						for my $vurl (@vurls) {

@@ -276,13 +276,7 @@ sub getTag {
 			$mka_url =~ s{^file://}{mka://}i;
 			my $chap_base_url = $use_mka_proto ? $mka_url : $file_url;
 
-			{
-				local $@;
-				eval {
-					Slim::Schema->search('Track', { url => { like => "$file_url#%" } })->delete_all;
-					Slim::Schema->search('Track', { url => { like => "$mka_url#%" } })->delete_all;
-				};
-			}
+			_purgeVirtualChildTracks($file_url, $mka_url);
 
 			my $created = 0;
 			for my $idx (0 .. $#$chapters) {
@@ -364,13 +358,7 @@ sub getTag {
 			my $mka_url = $file_url;
 			$mka_url =~ s{^file://}{mka://}i;
 
-			{
-				local $@;
-				eval {
-					Slim::Schema->search('Track', { url => { like => "$file_url#%" } })->delete_all;
-					Slim::Schema->search('Track', { url => { like => "$mka_url#%" } })->delete_all;
-				};
-			}
+			_purgeVirtualChildTracks($file_url, $mka_url);
 
 			my $end_sec = ($probe->{secs} || 0) + 0;
 			my $vurl    = "${mka_url}#0-${end_sec}";
@@ -447,6 +435,44 @@ sub _urlToPath {
 		return Slim::Utils::Misc::pathFromFileURL($furl);
 	}
 	return $url;
+}
+
+sub _normalizeMkaBaseUrl {
+	my ($u) = @_;
+	return undef unless defined $u && !ref $u;
+	$u =~ s/#.*$//s;
+	return undef unless $u =~ s{^(?:file|mka)://}{mka://}i;
+	$u =~ s{^mka:///([a-z]):}{"mka:///" . uc($1) . ":"}ei;
+	$u =~ s/%([0-9a-f]{2})/"%" . uc($1)/gei;
+	$u = lc($u) if $^O eq 'MSWin32';
+	return $u;
+}
+
+sub isVirtualChildOfBaseUrl {
+	my ($vurl, $base_url) = @_;
+	return 0 unless defined $vurl && !ref $vurl && defined $base_url && !ref $base_url;
+	my $hash_pos = index($vurl, '#');
+	return 0 if $hash_pos <= 0 || $hash_pos >= (length($vurl) - 1);
+	my $norm_v = _normalizeMkaBaseUrl(substr($vurl, 0, $hash_pos)) // return 0;
+	my $norm_b = _normalizeMkaBaseUrl($base_url)                  // return 0;
+	return ($norm_v eq $norm_b) ? 1 : 0;
+}
+
+sub _purgeVirtualChildTracks {
+	my ($file_url, $mka_url) = @_;
+	local $@;
+	eval {
+		my %seen;
+		for my $prefix ($file_url, $mka_url) {
+			next unless defined $prefix && length $prefix;
+			my $rs = Slim::Schema->search('Track', { url => { like => "$prefix#%" } });
+			while ($rs && (my $t = $rs->next)) {
+				my $tu = eval { $t->url };
+				next unless defined $tu && !$seen{$tu}++;
+				$t->delete if isVirtualChildOfBaseUrl($tu, $file_url);
+			}
+		}
+	};
 }
 
 sub _nativeClassForPath {
