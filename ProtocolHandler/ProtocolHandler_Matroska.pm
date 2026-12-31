@@ -106,10 +106,6 @@ sub getFormatForURL {
 			return $ct if defined $ct && length $ct;
 		}
 	}
-	return 'thd'    if defined $url && $url =~ /type=thd/;
-	return 'ec3'    if defined $url && $url =~ /type=ec3/;
-	return 'dtshd'  if defined $url && $url =~ /type=dtshd/;
-	return 'mchflc' if defined $url && $url =~ /type=mchflc/;
 	return 'thd';
 }
 
@@ -168,11 +164,7 @@ sub new {
 	);
 	my ($end_offset, $start_ns, $end_ns) = ($seg_end, 0, undef);
 
-	if (defined $fragment && $fragment =~ /^(\d+)-(\d+)-t(\d+)$/) {
-		$start_offset = int($1);
-		$end_offset   = int($2);
-		$target_track = int($3);
-	} elsif (defined $fragment && $fragment =~ /^([\d.]+)-([\d.]+)$/) {
+	if (defined $fragment && $fragment =~ /^([\d.]+)-([\d.]+)$/) {
 		my ($t_start, $t_end) = ($1 + 0, $2 + 0);
 		my $play_start = $t_start + $time_offset;
 		if ($t_end > 0 && $play_start > $t_end) {
